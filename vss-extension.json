@@ -12,7 +12,8 @@
     ],
     "description": "Integrate on-premises hosted Ollama for automated code reviews in Azure DevOps Pull Requests. Enhance code quality and improve review efficiency with self-hosted AI.",
     "categories": [
-        "Azure Pipelines"
+        "Azure Pipelines",
+        "Azure Repos"
     ],
     "tags": [
         "Code Analysis",
@@ -59,6 +60,10 @@
             "path": "src"
         },
         {
+            "path": "dist/pr-generator",
+            "addressable": true
+        },
+        {
             "path": "assets/overview.md",
             "addressable": true
         },
@@ -75,6 +80,11 @@
             "addressable": true
         }
     ],
+    "scopes": [
+        "vso.code_write",
+        "vso.work",
+        "vso.serviceendpoint"
+    ],
     "contributions": [
         {
             "id": "custom-build-release-task",
@@ -84,6 +94,74 @@
             ],
             "properties": {
                 "name": "src"
+            }
+        },
+        {
+            "id": "ollama-pr-generator-endpoint",
+            "type": "ms.vss-endpoint.service-endpoint-type",
+            "targets": [
+                "ms.vss-endpoint.endpoint-types"
+            ],
+            "properties": {
+                "name": "OllamaPRGenerator",
+                "displayName": "Ollama PR Generator",
+                "description": "Connection to Ollama API for PR title and description generation",
+                "url": {
+                    "displayName": "Ollama API URL",
+                    "description": "The URL of the Ollama API endpoint (e.g., http://localhost:11434/api/chat)"
+                },
+                "authenticationSchemes": [
+                    {
+                        "type": "ms.vss-endpoint.endpoint-auth-scheme-token",
+                        "displayName": "Bearer Token",
+                        "inputDescriptors": [
+                            {
+                                "id": "apitoken",
+                                "name": "API Token",
+                                "description": "Bearer token for authentication (optional)",
+                                "inputMode": "passwordBox",
+                                "isConfidential": true
+                            }
+                        ]
+                    },
+                    {
+                        "type": "ms.vss-endpoint.endpoint-auth-scheme-none",
+                        "displayName": "No Authentication"
+                    }
+                ],
+                "inputDescriptors": [
+                    {
+                        "id": "model",
+                        "name": "Model Name",
+                        "description": "The Ollama model to use for generation (e.g., llama3, mistral)",
+                        "inputMode": "textBox",
+                        "validation": {
+                            "isRequired": true
+                        }
+                    }
+                ]
+            }
+        },
+        {
+            "id": "pr-generate-action",
+            "type": "ms.vss-web.action",
+            "targets": [
+                "ms.vss-code-web.pull-request-action-menu"
+            ],
+            "properties": {
+                "text": "Generate Title & Description",
+                "title": "Use AI to generate PR title and description",
+                "icon": "assets/logo.png",
+                "group": "actions",
+                "uri": "dist/pr-generator/dialog.html"
+            }
+        },
+        {
+            "id": "pr-generator-dialog",
+            "type": "ms.vss-web.external-content",
+            "targets": [],
+            "properties": {
+                "uri": "dist/pr-generator/dialog.html"
             }
         }
     ]

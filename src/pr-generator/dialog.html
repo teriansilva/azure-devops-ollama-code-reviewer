@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Generate PR Title & Description</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Helvetica, Ubuntu, Arial, sans-serif;
+            font-size: 14px;
+            color: var(--text-primary-color, #333);
+            background-color: var(--background-color, #fff);
+            padding: 16px;
+            line-height: 1.5;
+        }
+
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+        }
+
+        h2 {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 16px;
+            color: var(--text-primary-color, #333);
+        }
+
+        h3 {
+            font-size: 14px;
+            font-weight: 600;
+            margin-bottom: 8px;
+            color: var(--text-primary-color, #333);
+        }
+
+        .section {
+            display: none;
+            margin-bottom: 16px;
+        }
+
+        /* Setup Section */
+        #setup-section {
+            text-align: center;
+            padding: 24px;
+        }
+
+        #setup-section .icon {
+            font-size: 48px;
+            margin-bottom: 16px;
+        }
+
+        #setup-section p {
+            margin-bottom: 12px;
+            color: var(--text-secondary-color, #666);
+        }
+
+        #setup-section .instructions {
+            background-color: var(--palette-neutral-8, #f4f4f4);
+            border-radius: 4px;
+            padding: 16px;
+            text-align: left;
+            margin: 16px 0;
+        }
+
+        #setup-section .instructions ol {
+            margin-left: 20px;
+        }
+
+        #setup-section .instructions li {
+            margin-bottom: 8px;
+        }
+
+        .settings-link {
+            color: var(--communication-background, #0078d4);
+            text-decoration: none;
+        }
+
+        .settings-link:hover {
+            text-decoration: underline;
+        }
+
+        /* Generate Section */
+        #generate-section {
+            display: block;
+        }
+
+        .form-group {
+            margin-bottom: 16px;
+        }
+
+        label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+
+        select, input, textarea {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid var(--palette-neutral-20, #ccc);
+            border-radius: 4px;
+            font-family: inherit;
+            font-size: 14px;
+            background-color: var(--background-color, #fff);
+            color: var(--text-primary-color, #333);
+        }
+
+        select:focus, input:focus, textarea:focus {
+            outline: none;
+            border-color: var(--communication-background, #0078d4);
+            box-shadow: 0 0 0 1px var(--communication-background, #0078d4);
+        }
+
+        textarea {
+            min-height: 200px;
+            resize: vertical;
+        }
+
+        /* Buttons */
+        .button-group {
+            display: flex;
+            gap: 8px;
+            justify-content: flex-end;
+            margin-top: 16px;
+        }
+
+        button {
+            padding: 8px 16px;
+            border-radius: 4px;
+            font-family: inherit;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            border: 1px solid transparent;
+            transition: all 0.1s ease;
+        }
+
+        .btn-primary {
+            background-color: var(--communication-background, #0078d4);
+            color: #fff;
+            border-color: var(--communication-background, #0078d4);
+        }
+
+        .btn-primary:hover {
+            background-color: var(--communication-background-dark, #106ebe);
+        }
+
+        .btn-primary:disabled {
+            background-color: var(--palette-neutral-20, #ccc);
+            border-color: var(--palette-neutral-20, #ccc);
+            cursor: not-allowed;
+        }
+
+        .btn-secondary {
+            background-color: transparent;
+            color: var(--text-primary-color, #333);
+            border-color: var(--palette-neutral-20, #ccc);
+        }
+
+        .btn-secondary:hover {
+            background-color: var(--palette-neutral-8, #f4f4f4);
+        }
+
+        /* Loading Section */
+        #loading-section {
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 48px;
+            text-align: center;
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid var(--palette-neutral-20, #ccc);
+            border-top-color: var(--communication-background, #0078d4);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 16px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        #loading-text {
+            color: var(--text-secondary-color, #666);
+        }
+
+        /* Result Section */
+        #result-section .preview-note {
+            font-size: 12px;
+            color: var(--text-secondary-color, #666);
+            margin-bottom: 16px;
+        }
+
+        /* Error Section */
+        #error-section {
+            text-align: center;
+            padding: 24px;
+        }
+
+        #error-section .error-icon {
+            font-size: 48px;
+            margin-bottom: 16px;
+            color: var(--status-error-background, #e81123);
+        }
+
+        #error-message {
+            color: var(--status-error-text, #a80000);
+            margin-bottom: 16px;
+            word-break: break-word;
+        }
+
+        /* Endpoint info */
+        .endpoint-hint {
+            font-size: 12px;
+            color: var(--text-secondary-color, #666);
+            margin-top: 4px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Setup Instructions (shown when no endpoints configured) -->
+        <div id="setup-section" class="section">
+            <div class="icon">⚙️</div>
+            <h2>Setup Required</h2>
+            <p>No Ollama PR Generator service endpoint is configured for this project.</p>
+            
+            <div class="instructions">
+                <h3>To get started:</h3>
+                <ol>
+                    <li>Go to <a id="settings-link" href="/_settings/adminservices" target="_blank" class="settings-link">Project Settings → Service connections</a></li>
+                    <li>Click <strong>New service connection</strong></li>
+                    <li>Search for <strong>"Ollama PR Generator"</strong></li>
+                    <li>Enter your Ollama API URL (e.g., <code>http://your-server:11434/api/chat</code>)</li>
+                    <li>Enter the model name (e.g., <code>llama3</code>, <code>mistral</code>)</li>
+                    <li>Optionally add a bearer token if your server requires authentication</li>
+                    <li>Save and return here</li>
+                </ol>
+            </div>
+
+            <button id="refresh-btn" class="btn-secondary" onclick="location.reload()">
+                Refresh
+            </button>
+        </div>
+
+        <!-- Generate Section (initial state with endpoint selector) -->
+        <div id="generate-section" class="section">
+            <h2>Generate PR Title & Description</h2>
+            
+            <div class="form-group">
+                <label for="endpoint-select">Ollama Service Endpoint</label>
+                <select id="endpoint-select">
+                    <option value="">Loading...</option>
+                </select>
+                <div class="endpoint-hint">Select the Ollama endpoint to use for AI generation</div>
+            </div>
+
+            <div class="button-group">
+                <button id="generate-btn" class="btn-primary">
+                    Generate with AI
+                </button>
+            </div>
+        </div>
+
+        <!-- Loading Section -->
+        <div id="loading-section" class="section">
+            <div class="spinner"></div>
+            <div id="loading-text">Generating...</div>
+        </div>
+
+        <!-- Result Section -->
+        <div id="result-section" class="section">
+            <p class="preview-note">Review and edit the generated content before applying:</p>
+            
+            <div class="form-group">
+                <label for="title-input">Title</label>
+                <input type="text" id="title-input" placeholder="PR title" maxlength="200">
+            </div>
+
+            <div class="form-group">
+                <label for="description-textarea">Description</label>
+                <textarea id="description-textarea" placeholder="PR description (Markdown supported)"></textarea>
+            </div>
+
+            <div class="button-group">
+                <button id="regenerate-btn" class="btn-secondary">
+                    Regenerate
+                </button>
+                <button id="cancel-btn" class="btn-secondary">
+                    Cancel
+                </button>
+                <button id="apply-btn" class="btn-primary">
+                    Apply to PR
+                </button>
+            </div>
+        </div>
+
+        <!-- Error Section -->
+        <div id="error-section" class="section">
+            <div class="error-icon">⚠️</div>
+            <h2>Something went wrong</h2>
+            <p id="error-message"></p>
+            <button id="retry-btn" class="btn-secondary">
+                Try Again
+            </button>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/azure-devops-extension-sdk@4.2.0/SDK.min.js"></script>
+    <script src="pr-generator.js"></script>
+</body>
+</html>
