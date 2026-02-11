@@ -4,6 +4,7 @@
  */
 
 import * as SDK from 'azure-devops-extension-sdk';
+import { IHostPageLayoutService, PanelSize } from 'azure-devops-extension-api';
 import { ServiceEndpoint } from 'azure-devops-extension-api/ServiceEndpoint';
 import {
     getServiceEndpoints,
@@ -37,12 +38,62 @@ let errorMessage: HTMLElement;
 let currentEndpoints: ServiceEndpoint[] = [];
 let prContext: { repositoryId: string; pullRequestId: number } | null = null;
 
+// Check if we're running inside the panel (has UI elements) or as action handler
+const isInsidePanel = (): boolean => {
+    return document.getElementById('generate-section') !== null;
+};
+
 /**
  * Initialize the SDK and UI.
  */
 async function init(): Promise<void> {
     await SDK.init();
+    
+    // Register the contribution handler for the action menu
+    SDK.register(SDK.getContributionId(), {
+        // This is called when the action menu item is clicked
+        execute: async (context: any) => {
+            console.log('Action executed with context:', context);
+            
+            // Store context for the panel to use
+            const prInfo = context.pullRequest || context;
+            const repoId = prInfo.repository?.id || prInfo.repositoryId;
+            const prId = prInfo.pullRequestId;
+            const projectId = prInfo.repository?.project?.id || prInfo.projectGuid;
+            
+            // Open the panel
+            try {
+                const panelService = await SDK.getService<IHostPageLayoutService>("ms.vss-features.host-page-layout-service");
+                panelService.openPanel(
+                    SDK.getExtensionContext().id + ".pr-generator-dialog",
+                    {
+                        title: "Generate PR Title & Description",
+                        size: PanelSize.Medium,
+                        configuration: {
+                            repositoryId: repoId,
+                            pullRequestId: prId,
+                            projectId: projectId
+                        }
+                    }
+                );
+            } catch (error) {
+                console.error('Failed to open panel:', error);
+            }
+        }
+    });
+    
     await SDK.ready();
+    
+    // If we're inside the panel, set up the UI
+    if (!isInsidePanel()) {
+        // We're in the action handler context, just notify we're ready
+        SDK.notifyLoadSucceeded();
+        return;
+    }
+    
+    // Debug: log configuration received by panel
+    const config = SDK.getConfiguration();
+    console.log('Panel configuration:', config);
 
     // Get UI elements
     endpointSelect = document.getElementById('endpoint-select') as HTMLSelectElement;
@@ -80,11 +131,16 @@ async function init(): Promise<void> {
  * Load available service endpoints and update UI.
  */
 async function loadServiceEndpoints(): Promise<void> {
+    console.log('loadServiceEndpoints: starting...');
     try {
+        const projectContext = await getProjectContext();
+        console.log('loadServiceEndpoints: projectContext =', projectContext);
+        
         currentEndpoints = await getServiceEndpoints();
+        console.log('loadServiceEndpoints: found endpoints =', currentEndpoints);
 
         if (currentEndpoints.length === 0) {
-            showSetupInstructions();
+            showGenerateSectionWithWarning();
             return;
         }
 
@@ -100,7 +156,44 @@ async function loadServiceEndpoints(): Promise<void> {
         showGenerateSection();
     } catch (error) {
         console.error('Failed to load service endpoints:', error);
-        showSetupInstructions();
+        showGenerateSectionWithWarning();
+    }
+}
+
+/**
+ * Show the generate section with a warning that no endpoints are configured.
+ */
+async function showGenerateSectionWithWarning(): Promise<void> {
+    setupSection.style.display = 'none';
+    loadingSection.style.display = 'none';
+    resultSection.style.display = 'none';
+    errorSection.style.display = 'none';
+    
+    const generateSection = document.getElementById('generate-section')!;
+    generateSection.style.display = 'block';
+    
+    // Show warning banner
+    const warningBanner = document.getElementById('no-endpoint-warning');
+    if (warningBanner) {
+        warningBanner.classList.add('visible');
+    }
+    
+    // Disable the generate button
+    generateBtn.disabled = true;
+    
+    // Hide the endpoint selector since there are no endpoints
+    endpointSelect.innerHTML = '<option value="">No endpoints configured</option>';
+    endpointSelect.disabled = true;
+
+    // Update the settings link
+    const settingsLink = document.getElementById('settings-link') as HTMLAnchorElement;
+    if (settingsLink) {
+        try {
+            const { projectName } = await getProjectContext();
+            settingsLink.href = `/${projectName}/_settings/adminservices`;
+        } catch {
+            settingsLink.href = '/_settings/adminservices';
+        }
     }
 }
 
@@ -134,6 +227,16 @@ function showGenerateSection(): void {
     loadingSection.style.display = 'none';
     resultSection.style.display = 'none';
     errorSection.style.display = 'none';
+    
+    // Hide warning banner if visible
+    const warningBanner = document.getElementById('no-endpoint-warning');
+    if (warningBanner) {
+        warningBanner.classList.remove('visible');
+    }
+    
+    // Enable the controls
+    generateBtn.disabled = false;
+    endpointSelect.disabled = false;
     
     // Show endpoint selector and generate button
     document.getElementById('generate-section')!.style.display = 'block';
@@ -214,6 +317,11 @@ async function handleGenerate(): Promise<void> {
         return;
     }
 
+    // Add loading state to button
+    generateBtn.classList.add('loading');
+    generateBtn.disabled = true;
+    endpointSelect.disabled = true;
+
     showLoading('Gathering PR information...');
 
     try {
@@ -250,6 +358,9 @@ async function handleGenerate(): Promise<void> {
         const response = await generatePRContent(endpointDetails, prompt);
         const { title, description } = parseCombinedResponse(response);
 
+        // Reset button state
+        resetGenerateButton();
+
         if (!title && !description) {
             showError('AI returned an empty response. Please try again.');
             return;
@@ -259,8 +370,18 @@ async function handleGenerate(): Promise<void> {
 
     } catch (error) {
         console.error('Generation failed:', error);
+        resetGenerateButton();
         showError(`Generation failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
     }
+}
+
+/**
+ * Reset the generate button to its normal state.
+ */
+function resetGenerateButton(): void {
+    generateBtn.classList.remove('loading');
+    generateBtn.disabled = false;
+    endpointSelect.disabled = false;
 }
 
 /**

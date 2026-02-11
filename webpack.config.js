@@ -37,10 +37,7 @@ module.exports = {
             ]
         })
     ],
-    externals: {
-        // Azure DevOps SDK is loaded from the host
-        'azure-devops-extension-sdk': 'SDK'
-    },
+    // Bundle everything including SDK
     mode: 'production',
     devtool: 'source-map',
     optimization: {

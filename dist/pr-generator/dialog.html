@@ -157,6 +157,27 @@
             cursor: not-allowed;
         }
 
+        .btn-primary.loading {
+            position: relative;
+            color: transparent;
+            pointer-events: none;
+        }
+
+        .btn-primary.loading::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 16px;
+            height: 16px;
+            margin-top: -8px;
+            margin-left: -8px;
+            border: 2px solid #fff;
+            border-top-color: transparent;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+
         .btn-secondary {
             background-color: transparent;
             color: var(--text-primary-color, #333);
@@ -225,6 +246,39 @@
             color: var(--text-secondary-color, #666);
             margin-top: 4px;
         }
+
+        /* Warning banner */
+        .warning-banner {
+            display: none;
+            background-color: var(--status-warning-background, #fff4ce);
+            border: 1px solid var(--status-warning-border, #ffb900);
+            border-radius: 4px;
+            padding: 12px 16px;
+            margin-bottom: 16px;
+        }
+
+        .warning-banner.visible {
+            display: block;
+        }
+
+        .warning-banner .warning-icon {
+            margin-right: 8px;
+        }
+
+        .warning-banner .warning-title {
+            font-weight: 600;
+            color: var(--status-warning-text, #8a6d3b);
+            margin-bottom: 4px;
+        }
+
+        .warning-banner .warning-text {
+            color: var(--status-warning-text, #8a6d3b);
+            font-size: 13px;
+        }
+
+        .warning-banner a {
+            color: var(--communication-background, #0078d4);
+        }
     </style>
 </head>
 <body>
@@ -256,6 +310,16 @@
         <!-- Generate Section (initial state with endpoint selector) -->
         <div id="generate-section" class="section">
             <h2>Generate PR Title & Description</h2>
+
+            <!-- Warning shown when no endpoints are configured -->
+            <div id="no-endpoint-warning" class="warning-banner">
+                <div class="warning-title">⚠️ No Service Connection Configured</div>
+                <div class="warning-text">
+                    To use AI generation, configure an Ollama service connection in 
+                    <a id="settings-link" href="/_settings/adminservices" target="_blank">Project Settings → Service connections</a>.
+                    Search for "Ollama PR Generator" when creating a new connection.
+                </div>
+            </div>
             
             <div class="form-group">
                 <label for="endpoint-select">Ollama Service Endpoint</label>
@@ -316,7 +380,6 @@
         </div>
     </div>
 
-    <script src="https://unpkg.com/azure-devops-extension-sdk@4.2.0/SDK.min.js"></script>
     <script src="pr-generator.js"></script>
 </body>
 </html>

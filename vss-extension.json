@@ -1,7 +1,7 @@
 {
     "manifestVersion": 1,
     "id": "olcr",
-    "version": "2.9.0",
+    "version": "2.9.14",
     "name": "Ollama Code Reviewer",
     "publisher": "teriansilva",
     "public": true,
@@ -146,7 +146,8 @@
             "id": "pr-generate-action",
             "type": "ms.vss-web.action",
             "targets": [
-                "ms.vss-code-web.pull-request-action-menu"
+                "ms.vss-code-web.pull-request-action-menu",
+                "ms.vss-code-web.create-pull-request-action-menu"
             ],
             "properties": {
                 "text": "Generate Title & Description",

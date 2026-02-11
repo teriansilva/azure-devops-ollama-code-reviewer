@@ -4,8 +4,8 @@
  */
 
 import * as SDK from 'azure-devops-extension-sdk';
-import { getClient, IProjectPageService, CommonServiceIds } from 'azure-devops-extension-api';
-import { GitRestClient, PullRequestStatus, GitPullRequest, GitPullRequestCommentThread } from 'azure-devops-extension-api/Git';
+import { IProjectPageService, CommonServiceIds, ILocationService, getClient } from 'azure-devops-extension-api';
+import { GitRestClient, GitPullRequest, GitPullRequestCommentThread } from 'azure-devops-extension-api/Git';
 import { WorkItemTrackingRestClient, WorkItem } from 'azure-devops-extension-api/WorkItemTracking';
 import { ServiceEndpointRestClient, ServiceEndpoint } from 'azure-devops-extension-api/ServiceEndpoint';
 import { WorkItemInfo, PrComment } from './prompts';
@@ -14,20 +14,46 @@ import { ServiceEndpointDetails } from './ollama-client';
 const SERVICE_ENDPOINT_TYPE = 'OllamaPRGenerator';
 
 /**
+ * Get the base URL and access token for REST API calls.
+ * Uses relative URLs to work with both Azure DevOps cloud and on-premise TFS.
+ */
+async function getRestApiContext(): Promise<{ baseUrl: string; accessToken: string }> {
+    const accessToken = await SDK.getAccessToken();
+    
+    // Use empty baseUrl for relative URLs - works with both cloud and on-premise TFS
+    // The browser will resolve relative URLs based on the current origin
+    return { baseUrl: '', accessToken };
+}
+
+/**
  * Get the current project context.
  */
 export async function getProjectContext(): Promise<{ projectId: string; projectName: string }> {
-    const projectService = await SDK.getService<IProjectPageService>(CommonServiceIds.ProjectPageService);
-    const project = await projectService.getProject();
-    
-    if (!project) {
-        throw new Error('Could not determine current project');
+    // First try to get from panel configuration (when opened from action menu)
+    const config = SDK.getConfiguration();
+    if (config && config.projectId) {
+        return {
+            projectId: config.projectId,
+            projectName: config.projectName || 'Unknown'
+        };
     }
     
-    return {
-        projectId: project.id,
-        projectName: project.name
-    };
+    // Fall back to project page service
+    try {
+        const projectService = await SDK.getService<IProjectPageService>(CommonServiceIds.ProjectPageService);
+        const project = await projectService.getProject();
+        
+        if (project) {
+            return {
+                projectId: project.id,
+                projectName: project.name
+            };
+        }
+    } catch (error) {
+        console.error('Failed to get project from service:', error);
+    }
+    
+    throw new Error('Could not determine current project. Project context not available.');
 }
 
 /**
@@ -35,10 +61,37 @@ export async function getProjectContext(): Promise<{ projectId: string; projectN
  */
 export async function getServiceEndpoints(): Promise<ServiceEndpoint[]> {
     const { projectId } = await getProjectContext();
-    const client = getClient(ServiceEndpointRestClient);
+    console.log('getServiceEndpoints: got projectId =', projectId);
     
-    const endpoints = await client.getServiceEndpoints(projectId, SERVICE_ENDPOINT_TYPE);
-    return endpoints || [];
+    try {
+        console.log('getServiceEndpoints: getting API context...');
+        const { baseUrl, accessToken } = await getRestApiContext();
+        console.log('getServiceEndpoints: baseUrl =', baseUrl);
+        
+        // Use Service Endpoint REST API directly
+        const url = `${baseUrl}/${projectId}/_apis/serviceendpoint/endpoints?type=${SERVICE_ENDPOINT_TYPE}&api-version=7.1`;
+        console.log('getServiceEndpoints: fetching from', url);
+        
+        const response = await fetch(url, {
+            headers: {
+                'Authorization': `Bearer ${accessToken}`,
+                'Content-Type': 'application/json'
+            }
+        });
+        
+        if (!response.ok) {
+            const errorText = await response.text();
+            console.error('getServiceEndpoints: HTTP error response:', errorText);
+            throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+        }
+        
+        const data = await response.json();
+        console.log('getServiceEndpoints: got endpoints =', data);
+        return data.value || [];
+    } catch (error) {
+        console.error('getServiceEndpoints: ERROR =', error);
+        throw error;
+    }
 }
 
 /**
@@ -46,20 +99,29 @@ export async function getServiceEndpoints(): Promise<ServiceEndpoint[]> {
  */
 export async function getServiceEndpointDetails(endpointId: string): Promise<ServiceEndpointDetails> {
     const { projectId } = await getProjectContext();
-    const client = getClient(ServiceEndpointRestClient);
+    const { baseUrl, accessToken } = await getRestApiContext();
     
-    const endpoint = await client.getServiceEndpointDetails(projectId, endpointId);
+    const url = `${baseUrl}/${projectId}/_apis/serviceendpoint/endpoints/${endpointId}?api-version=7.1`;
     
-    if (!endpoint) {
-        throw new Error('Service endpoint not found');
+    const response = await fetch(url, {
+        headers: {
+            'Authorization': `Bearer ${accessToken}`,
+            'Content-Type': 'application/json'
+        }
+    });
+    
+    if (!response.ok) {
+        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
     }
+    
+    const endpoint = await response.json();
 
     const model = endpoint.data?.['model'] || 'llama3';
-    const url = endpoint.url || '';
+    const endpointUrl = endpoint.url || '';
     const bearerToken = endpoint.authorization?.parameters?.['apitoken'] || undefined;
 
     return {
-        url,
+        url: endpointUrl,
         model,
         bearerToken
     };
@@ -294,10 +356,18 @@ export async function updatePullRequest(
 }
 
 /**
- * Get the PR context from the contribution action.
+ * Get the PR context from the contribution action or panel configuration.
  */
 export function getPullRequestContext(): { repositoryId: string; pullRequestId: number } | null {
     const config = SDK.getConfiguration();
+    
+    // Check for direct repositoryId/pullRequestId (from panel configuration)
+    if (config && config.repositoryId && config.pullRequestId) {
+        return {
+            repositoryId: config.repositoryId,
+            pullRequestId: config.pullRequestId
+        };
+    }
     
     if (config && config.pullRequest) {
         return {
